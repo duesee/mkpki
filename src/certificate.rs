@@ -12,9 +12,9 @@ use rasn::{
     Codec,
 };
 use rasn_pkix::{
-    AlgorithmIdentifier, AttributeTypeAndValue, AuthorityKeyIdentifier, BasicConstraints,
-    Certificate, CertificateSerialNumber, ExtKeyUsageSyntax, Extension, GeneralName,
-    GeneralSubtree, Name, NameConstraints, RelativeDistinguishedName, SubjectAltName,
+    AccessDescription, AlgorithmIdentifier, AttributeTypeAndValue, AuthorityKeyIdentifier,
+    BasicConstraints, Certificate, CertificateSerialNumber, ExtKeyUsageSyntax, Extension,
+    GeneralName, GeneralSubtree, Name, NameConstraints, RelativeDistinguishedName, SubjectAltName,
     SubjectPublicKeyInfo, TbsCertificate, Time, Validity, Version,
 };
 use rsa::{traits::PublicKeyParts, Pkcs1v15Sign, RsaPrivateKey};
@@ -50,6 +50,10 @@ pub const SHA_256_WITH_RSA_ENCRYPTION: ObjectIdentifier =
     ObjectIdentifier::new_unchecked(Cow::Borrowed(&[1, 2, 840, 113549, 1, 1, 11]));
 pub const NAME_CONSTRAINTS: ObjectIdentifier =
     ObjectIdentifier::new_unchecked(Cow::Borrowed(&[2, 5, 29, 30]));
+pub const AUTHORITY_INFO_ACCESS: ObjectIdentifier =
+    ObjectIdentifier::new_unchecked(Cow::Borrowed(&[1, 3, 6, 1, 5, 5, 7, 1, 1]));
+pub const CA_ISSUERS: ObjectIdentifier =
+    ObjectIdentifier::new_unchecked(Cow::Borrowed(&[1, 3, 6, 1, 5, 5, 7, 48, 2]));
 
 #[derive(Debug, rasn::AsnType, rasn::Encode)]
 struct RsaPubKey {
@@ -217,6 +221,7 @@ pub fn gen_intermediate<R: CryptoRng + Rng>(
     organization_name: &[u8],
     common_name: &[u8],
     name_constraint: &[u8],
+    authority_info_access: Option<&str>,
 ) -> (RsaPrivateKey, Certificate) {
     let (sk, pk) = gen_key(rng, 4096);
 
@@ -311,8 +316,8 @@ pub fn gen_intermediate<R: CryptoRng + Rng>(
                 },
                 issuer_unique_id: None,
                 subject_unique_id: None,
-                extensions: Some(
-                    vec![
+                extensions: {
+                    let mut extensions = vec![
                         Extension {
                             extn_id: BASIC_CONSTRAINTS,
                             critical: true,
@@ -353,7 +358,6 @@ pub fn gen_intermediate<R: CryptoRng + Rng>(
                                 .unwrap(),
                             ),
                         },
-                        // TODO: authorityInfoAccess
                         // TODO: cRLDistributionPoints
                         // TODO: certificatePolicies
                         Extension {
@@ -373,9 +377,26 @@ pub fn gen_intermediate<R: CryptoRng + Rng>(
                                 .unwrap(),
                             ),
                         },
-                    ]
-                    .into(),
-                ),
+                    ];
+
+                    if let Some(aia) = authority_info_access {
+                        extensions.push(Extension {
+                            extn_id: AUTHORITY_INFO_ACCESS,
+                            critical: false,
+                            extn_value: {
+                                let inner = vec![AccessDescription {
+                                    access_method: CA_ISSUERS,
+                                    access_location: GeneralName::Uri(
+                                        Ia5String::from_iso646_bytes(aia.as_bytes()).unwrap(),
+                                    ),
+                                }];
+                                OctetString::from(encode(&inner).unwrap())
+                            },
+                        });
+                    }
+
+                    Some(extensions.into())
+                },
             }
         };
 
@@ -401,6 +422,7 @@ pub fn gen_leaf<R: CryptoRng + Rng>(
     intermediate_key: &RsaPrivateKey,
     intermediate_cert: &Certificate,
     ipv4_or_domain_domain: &[u8],
+    authority_info_access: Option<&str>,
 ) -> (RsaPrivateKey, Certificate) {
     let (sk, pk) = gen_key(rng, 2048);
 
@@ -495,8 +517,8 @@ pub fn gen_leaf<R: CryptoRng + Rng>(
                 },
                 issuer_unique_id: None,
                 subject_unique_id: None,
-                extensions: Some(
-                    vec![
+                extensions: {
+                    let mut extensions = vec![
                         // If the basic constraints extension is not present in a version 3 certificate,
                         // or the extension is present but the cA boolean is not asserted, then the certified
                         // public key MUST NOT be used to verify certificate signatures.
@@ -541,15 +563,31 @@ pub fn gen_leaf<R: CryptoRng + Rng>(
                                 .unwrap(),
                             ),
                         },
-                        // TODO: authorityInfoAccess
                         Extension {
                             extn_id: SUBJECT_ALT_NAME,
                             critical: false,
                             extn_value: OctetString::from(encode(&subject_alt_name).unwrap()),
                         },
-                    ]
-                    .into(),
-                ),
+                    ];
+
+                    if let Some(aia) = authority_info_access {
+                        extensions.push(Extension {
+                            extn_id: AUTHORITY_INFO_ACCESS,
+                            critical: false,
+                            extn_value: {
+                                let inner = vec![AccessDescription {
+                                    access_method: CA_ISSUERS,
+                                    access_location: GeneralName::Uri(
+                                        Ia5String::from_iso646_bytes(aia.as_bytes()).unwrap(),
+                                    ),
+                                }];
+                                OctetString::from(encode(&inner).unwrap())
+                            },
+                        });
+                    }
+
+                    Some(extensions.into())
+                },
             }
         };
 

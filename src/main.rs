@@ -64,6 +64,9 @@ struct Intermediate {
     /// nameConstraint
     #[argh(positional)]
     name_constraint: String,
+    /// authorityInfoAccess
+    #[argh(option)]
+    authority_info_access: Option<String>,
 }
 
 /// Create leaf certificate.
@@ -79,6 +82,9 @@ struct Leaf {
     /// commonName
     #[argh(positional)]
     common_name: String,
+    /// authorityInfoAccess
+    #[argh(option)]
+    authority_info_access: Option<String>,
 }
 
 fn main() {
@@ -116,6 +122,7 @@ fn main() {
             organization_name,
             common_name,
             name_constraint,
+            authority_info_access,
         }) => {
             let root_key = load_key(Format::Pem, root_key_path);
             let root_cert = load_cert(Format::Pem, root_cert_path);
@@ -128,6 +135,7 @@ fn main() {
                 organization_name.as_bytes(),
                 common_name.as_bytes(),
                 name_constraint.as_bytes(),
+                authority_info_access.as_ref().map(|s| s.as_str()),
             );
 
             save_key(&intermediate_key, Format::Pem, "intermediate-key.pem");
@@ -137,6 +145,7 @@ fn main() {
             intermediate_key_path,
             intermediate_cert_path,
             common_name,
+            authority_info_access,
         }) => {
             let intermediate_key = load_key(Format::Pem, intermediate_key_path);
             let intermediate_cert = load_cert(Format::Pem, intermediate_cert_path);
@@ -146,6 +155,7 @@ fn main() {
                 &intermediate_key,
                 &intermediate_cert,
                 common_name.as_bytes(),
+                authority_info_access.as_ref().map(|s| s.as_str()),
             );
 
             save_key(&leaf_key, Format::Pem, "leaf-key.pem");
