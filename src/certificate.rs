@@ -62,6 +62,7 @@ pub fn gen_root<R: CryptoRng + Rng>(
     country_name: &[u8],
     organization_name: &[u8],
     common_name: &[u8],
+    name_constraints: Option<&str>,
 ) -> (RsaPrivateKey, Certificate) {
     let (sk, pk) = gen_key(rng, 4096);
 
@@ -139,8 +140,8 @@ pub fn gen_root<R: CryptoRng + Rng>(
                 },
                 issuer_unique_id: None,
                 subject_unique_id: None,
-                extensions: Some(
-                    vec![
+                extensions: {
+                    let mut extensions = vec![
                         Extension {
                             extn_id: BASIC_CONSTRAINTS,
                             critical: true,
@@ -161,15 +162,20 @@ pub fn gen_root<R: CryptoRng + Rng>(
                             critical: false,
                             extn_value: OctetString::from(encode(&skid).unwrap()),
                         },
-                        Extension {
+                    ];
+
+                    if let Some(name_constraints) = name_constraints {
+                        extensions.push(Extension {
                             extn_id: NAME_CONSTRAINTS,
                             critical: true,
                             extn_value: OctetString::from(
                                 encode(&NameConstraints {
                                     permitted_subtrees: Some(vec![GeneralSubtree {
                                         base: GeneralName::DnsName(
-                                            // TODO
-                                            Ia5String::from_iso646_bytes(b"example.org").unwrap(),
+                                            Ia5String::from_iso646_bytes(
+                                                name_constraints.as_bytes(),
+                                            )
+                                            .unwrap(),
                                         ),
                                         minimum: Default::default(),
                                         maximum: None,
@@ -178,10 +184,11 @@ pub fn gen_root<R: CryptoRng + Rng>(
                                 })
                                 .unwrap(),
                             ),
-                        },
-                    ]
-                    .into(),
-                ),
+                        });
+                    }
+
+                    Some(extensions.into())
+                },
             }
         };
 
@@ -325,11 +332,9 @@ pub fn gen_intermediate<R: CryptoRng + Rng>(
                             extn_id: EXT_KEY_USAGE,
                             critical: false,
                             // TODO: Minimize?
-                            extn_value: encode(&ExtKeyUsageSyntax::from(&[
-                                SERVER_AUTH,
-                            ]))
-                            .unwrap()
-                            .into(),
+                            extn_value: encode(&ExtKeyUsageSyntax::from(&[SERVER_AUTH]))
+                                .unwrap()
+                                .into(),
                         },
                         Extension {
                             extn_id: SUBJECT_KEY_IDENTIFIER,
@@ -515,11 +520,9 @@ pub fn gen_leaf<R: CryptoRng + Rng>(
                         Extension {
                             extn_id: EXT_KEY_USAGE,
                             critical: false,
-                            extn_value: encode(&ExtKeyUsageSyntax::from(&[
-                                SERVER_AUTH,
-                            ]))
-                            .unwrap()
-                            .into(),
+                            extn_value: encode(&ExtKeyUsageSyntax::from(&[SERVER_AUTH]))
+                                .unwrap()
+                                .into(),
                         },
                         Extension {
                             extn_id: SUBJECT_KEY_IDENTIFIER,

@@ -37,6 +37,9 @@ struct Root {
     /// commonName
     #[argh(positional)]
     common_name: String,
+    /// nameConstraints
+    #[argh(option)]
+    name_constraints: Option<String>,
 }
 
 /// Create intermediate certificate.
@@ -93,12 +96,14 @@ fn main() {
             country_name,
             organization_name,
             common_name,
+            name_constraints,
         }) => {
             let (root_key, root_cert) = gen_root(
                 &mut rng,
                 country_name.as_bytes(),
                 organization_name.as_bytes(),
                 common_name.as_bytes(),
+                name_constraints.as_ref().map(|x| x.as_str()),
             );
 
             save_key(&root_key, Format::Pem, "root-key.pem");
